@@ -44,7 +44,6 @@ int main()
 		.vkGetPhysicalDeviceMemoryProperties = vkGetPhysicalDeviceMemoryProperties,
 		.vkAllocateMemory = vkAllocateMemory,
 		.vkFreeMemory = vkFreeMemory,
-		.vkMapMemory = vkMapMemory,
 	});
 
 	auto find_memory_type = [=](std::uint32_t type_filter, VkMemoryPropertyFlags properties) -> std::optional<std::uint32_t> {
@@ -61,7 +60,7 @@ int main()
 
 	VkBufferCreateInfo buffer_create_info = {};
 	buffer_create_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	buffer_create_info.size = 4096;
+	buffer_create_info.size = 5143;
 	buffer_create_info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 	buffer_create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
@@ -71,23 +70,37 @@ int main()
 	VkMemoryRequirements mem_requirements;
 	vkGetBufferMemoryRequirements(device, buffer, &mem_requirements);
 
-	Ggm::MemoryBlock block = allocator.Allocate(mem_requirements.size, mem_requirements.size, *find_memory_type(mem_requirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
-
+	Ggm::Allocation block = allocator.Allocate(mem_requirements.size, mem_requirements.alignment, *find_memory_type(mem_requirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
 	std::cout   << "Memory block 1: " << &block << '\n'
 				<< "    Memory: " << block.memory << '\n'
 				<< "    Offset: " << block.offset << '\n'
 				<< "    Size: " << block.size << std::endl;
 
-	Ggm::MemoryBlock block2 = allocator.Allocate(mem_requirements.size, mem_requirements.size, *find_memory_type(mem_requirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
+	Ggm::Allocation block2 = allocator.Allocate(mem_requirements.size, mem_requirements.alignment, *find_memory_type(mem_requirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
 	std::cout   << "Memory block 2: " << &block2 << '\n'
 				<< "    Memory: " << block2.memory << '\n'
 				<< "    Offset: " << block2.offset << '\n'
 				<< "    Size: " << block2.size << std::endl;
 
-	vkBindBufferMemory(device, buffer, block.memory, block.offset);
+	allocator.Deallocate(block);
+	std::cout << "Memory block 1 freed" << std::endl;
+
+	block = allocator.Allocate(mem_requirements.size / 2, mem_requirements.alignment, *find_memory_type(mem_requirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
+	std::cout   << "Memory block 3: " << &block << '\n'
+				<< "    Memory: " << block.memory << '\n'
+				<< "    Offset: " << block.offset << '\n'
+				<< "    Size: " << block.size << std::endl;
+	block = allocator.Allocate(mem_requirements.size / 3, mem_requirements.alignment, *find_memory_type(mem_requirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
+	std::cout   << "Memory block 4: " << &block << '\n'
+				<< "    Memory: " << block.memory << '\n'
+				<< "    Offset: " << block.offset << '\n'
+				<< "    Size: " << block.size << std::endl;
+
+
+	vkBindBufferMemory(device, buffer, block2.memory, block2.offset);
 	vkDestroyBuffer(device, buffer, nullptr);
 
-	allocator.DetachFromDevice(); // Will free the alloacted block
+	allocator.DetachFromDevice(); // Will free the alloacted blocks
 
 	vkDestroyDevice(device, nullptr);
 	vkDestroyInstance(instance, nullptr);

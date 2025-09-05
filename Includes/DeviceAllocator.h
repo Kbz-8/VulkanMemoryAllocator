@@ -6,7 +6,7 @@
 #include <memory>
 #include <cstdint>
 
-#include "Block.h"
+#include "Allocation.h"
 #include "Chunk.h"
 #include "VulkanFunctions.h"
 
@@ -25,8 +25,8 @@ namespace Ggm
 			inline void DetachFromDevice() noexcept { m_chunks.clear(); m_device = VK_NULL_HANDLE; m_physical = VK_NULL_HANDLE; }
 			[[nodiscard]] inline std::size_t GetAllocationsCount() const noexcept { return m_allocations_count; }
 
-			[[nodiscard]] inline MemoryBlock Allocate(VkDeviceSize size, VkDeviceSize alignment, std::int32_t memory_type_index, bool dedicated_chunk = false);
-			inline void Deallocate(const MemoryBlock& block);
+			[[nodiscard]] inline Allocation Allocate(VkDeviceSize size, VkDeviceSize alignment, std::int32_t memory_type_index, bool dedicated_chunk = false);
+			inline void Deallocate(const Allocation& block);
 
 			[[nodiscard]] inline std::uint32_t GetVramUsage() const noexcept { return m_vram_usage; }
 			[[nodiscard]] inline std::uint32_t GetVramHostVisibleUsage() const noexcept { return m_vram_host_visible_usage; }

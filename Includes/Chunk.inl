@@ -23,66 +23,72 @@ namespace Ggm
 
 		VkPhysicalDeviceMemoryProperties properties;
 		m_fns.vkGetPhysicalDeviceMemoryProperties(m_physical, &properties);
-		if((properties.memoryTypes[m_memory_type_index].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) == VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)
+		if(properties.memoryTypes[m_memory_type_index].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)
 		{
-			if(m_fns.vkMapMemory(m_device, m_memory, 0, VK_WHOLE_SIZE, 0, &p_map) != VK_SUCCESS)
-			{
-				std::cerr << "Vulkan: failed to map a host visible chunk" << std::endl;
-				std::abort();
-			}
 			vram_host_visible_usage += size;
+			m_is_host_visible = true;
 		}
 		else
 			vram_usage += size;
-
-		MemoryBlock& block = m_blocks.emplace_back();
-		block.memory = m_memory;
-		block.offset = 0;
-		block.size = size;
-		block.free = true;
 	}
 
-	[[nodiscard]] std::optional<MemoryBlock> MemoryChunk::Allocate(VkDeviceSize size, VkDeviceSize alignment)
+	[[nodiscard]] std::optional<Allocation> MemoryChunk::Allocate(VkDeviceSize size, VkDeviceSize alignment)
 	{
-		for(std::size_t i = 0; i < m_blocks.size(); i++)
+		std::uint32_t i = 0;
+		for(auto& [is_free, block] : m_blocks)
 		{
-			if(!m_blocks[i].free || m_blocks[i].size < size)
+			if(!is_free || block.size < size)
 				continue;
-			VkDeviceSize offset_displacement = (m_blocks[i].offset % alignment != 0) ? alignment - m_blocks[i].offset % alignment : 0;
-			VkDeviceSize old_size_available = m_blocks[i].size - offset_displacement;
 
-			if(size + offset_displacement <= m_blocks[i].size)
+			VkDeviceSize alignment_offset = 0;
+			if(block.offset % alignment > 0)
+				alignment_offset = alignment - block.offset % alignment;
+
+			VkDeviceSize base_block_size = block.size;
+
+			if(alignment_offset + size <= block.size)
 			{
-				m_blocks[i].offset += offset_displacement;
-				m_blocks[i].size = size;
-				m_blocks[i].free = false;
+				block.offset += alignment_offset;
+				block.size = size;
+				is_free = false;
 
-				if(p_map != nullptr)
-					m_blocks[i].map = reinterpret_cast<void*>(reinterpret_cast<std::uintptr_t>(p_map) + m_blocks[i].offset);
-
-				MemoryBlock new_block;
+				Allocation new_block;
 				new_block.memory = m_memory;
-				new_block.offset = m_blocks[i].offset + m_blocks[i].size;
-				new_block.size = old_size_available - size;
-				new_block.free = true;
+				new_block.offset = block.offset + block.size;
+				new_block.size = base_block_size - (alignment_offset + block.size);
 
-				if(new_block.size > 0)
-					m_blocks.emplace(m_blocks.begin() + i + 1, new_block);
-				return m_blocks[i];
+				 // If new block's size is under de minimal defrag size don't bother doing a vector insertion for a block that will basically never be used
+				if(new_block.size >= NEW_DEFRAG_BLOCK_MINIMAL_SIZE)
+					m_blocks.emplace(m_blocks.begin() + i + 1, std::make_pair(true, std::move(new_block)));
+				return block;
 			}
+			i++;
 		}
+
+		if(m_used_size + alignment + size < m_size)
+		{
+			Allocation new_block;
+			new_block.memory = m_memory;
+			new_block.offset = m_used_size + alignment;
+			new_block.size = size;
+			m_blocks.emplace_back(std::make_pair(false, new_block));
+
+			m_used_size += alignment + size;
+			return new_block;
+		}
+
 		return std::nullopt;
 	}
 
-	void MemoryChunk::Deallocate(const MemoryBlock& block)
+	void MemoryChunk::Deallocate(const Allocation& allocation)
 	{
-		auto it = std::find(m_blocks.begin(), m_blocks.end(), block);
+		auto it = std::find_if(m_blocks.begin(), m_blocks.end(), [&allocation](const std::pair<bool, Allocation>& rhs){ return rhs.second == allocation; });
 		if(it == m_blocks.end())
 		{
-			std::cerr << "Memory Chunk : cannot deallocate a block that is owned by another chunk" << std::endl;
+			std::cerr << "Memory Chunk : cannot deallocate an allocation that is owned by another chunk" << std::endl;
 			std::abort();
 		}
-		it->free = true;
+		it->first = true;
 
 		bool end = false;
 		while(!end)
@@ -90,9 +96,9 @@ namespace Ggm
 			end = true;
 			for(auto it = m_blocks.begin(); it != m_blocks.end(); ++it)
 			{
-				if(it->free && it + 1 != m_blocks.end() && (it + 1)->free)
+				if(it->first && it + 1 != m_blocks.end() && (it + 1)->first)
 				{
-					it->size += (it + 1)->size;
+					it->second.size += (it + 1)->second.size;
 					m_blocks.erase(it + 1);
 					end = false;
 					break;

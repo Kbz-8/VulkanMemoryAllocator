@@ -20,7 +20,7 @@ namespace Ggm
 		m_fns.vkGetPhysicalDeviceMemoryProperties(physical, &m_mem_props);
 	}
 
-	[[nodiscard]] MemoryBlock DeviceAllocator::Allocate(VkDeviceSize size, VkDeviceSize alignment, std::int32_t memory_type_index, bool dedicated_chunk)
+	[[nodiscard]] Allocation DeviceAllocator::Allocate(VkDeviceSize size, VkDeviceSize alignment, std::int32_t memory_type_index, bool dedicated_chunk)
 	{
 		assert(m_device != VK_NULL_HANDLE && "Invalid logical device");
 		assert(m_physical != VK_NULL_HANDLE && "Invalid physical device");
@@ -32,7 +32,7 @@ namespace Ggm
 			{
 				if(chunk->GetMemoryTypeIndex() == memory_type_index)
 				{
-					std::optional<MemoryBlock> block = chunk->Allocate(size, alignment);
+					std::optional<Allocation> block = chunk->Allocate(size, alignment);
 					if(block.has_value())
 						return *block;
 				}
@@ -68,7 +68,7 @@ namespace Ggm
 			std::abort();
 		}
 
-		std::optional<MemoryBlock> block = m_chunks.back()->Allocate(size, alignment);
+		std::optional<Allocation> block = m_chunks.back()->Allocate(size, alignment);
 		m_allocations_count++;
 		if(block.has_value())
 			return *block;
@@ -77,7 +77,7 @@ namespace Ggm
 		return {}; // To avoid warnings
 	}
 
-	void DeviceAllocator::Deallocate(const MemoryBlock& block)
+	void DeviceAllocator::Deallocate(const Allocation& block)
 	{
 		assert(m_device != VK_NULL_HANDLE && "Invalid logical device");
 		assert(m_physical != VK_NULL_HANDLE && "Invalid physical device");
@@ -90,7 +90,7 @@ namespace Ggm
 				(*it)->Deallocate(block);
 				if((*it)->IsDedicated())
 				{
-					if((*it)->GetMap() != nullptr) // If it is host visible
+					if((*it)->IsHostVisible()) // If it is host visible
 						m_vram_host_visible_usage -= (*it)->GetSize();
 					else
 						m_vram_usage -= (*it)->GetSize();
@@ -113,4 +113,3 @@ namespace Ggm
 
 	#undef AlignUp
 }
-

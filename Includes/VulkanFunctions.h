@@ -11,7 +11,6 @@ namespace Ggm
 		PFN_vkGetPhysicalDeviceMemoryProperties vkGetPhysicalDeviceMemoryProperties;
 		PFN_vkAllocateMemory vkAllocateMemory;
 		PFN_vkFreeMemory vkFreeMemory;
-		PFN_vkMapMemory vkMapMemory;
 	};
 }
 
